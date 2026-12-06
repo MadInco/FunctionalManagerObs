@@ -72,18 +72,27 @@ end
 
 function Countdown:functionCallback()
     if self._visible == false or self._processing == false then return end
-    self:updateText()
+    
+    -- 1. Сначала уменьшаем время
     self.properties.cur_seconds = self.properties.cur_seconds - 1
-    self._processing = self.properties.cur_seconds >= 0
+    
+    -- 2. Проверяем, не закончилось ли время
     if self.properties.cur_seconds <= 0 then
         self.properties.all_zero = true
         self.properties.cur_seconds = 0
+        self._processing = false -- Останавливаем дальнейшие вызовы
+    else
+        self._processing = true
     end
+    
+    -- 3. Пересчитываем часы, минуты, секунды для отображения
     local remainMinutes = math.floor(self.properties.cur_seconds / 60)
-    self.properties.txtSeconds = math.floor(self.properties.cur_seconds % 60)
-    self.properties.txtMinutes = math.floor(remainMinutes % 60)
+    self.properties.txtSeconds = self.properties.cur_seconds % 60 -- math.floor не нужен для целых чисел
+    self.properties.txtMinutes = remainMinutes % 60
     self.properties.txtHours = math.floor(remainMinutes / 60)
 
+    -- 4. И ТОЛЬКО ТЕПЕРЬ обновляем текст в источнике OBS
+    self:updateText()
 end
 
 function Countdown:resetTimer()
@@ -118,5 +127,7 @@ function Countdown:applySettings(settings)
     self.properties.template_text = obs.obs_data_get_string(settings, self.mappedParams["template_text"]) .. " "
     self._processing = total_seconds >= 0
 end
+
+Countdown.loadConfig = Countdown.applySettings
 
 return Countdown

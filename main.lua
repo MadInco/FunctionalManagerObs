@@ -12,20 +12,17 @@ local RandomText = Functional.RandomText
 
 local function startManager()
     local manager = FunctionalManager:new()
-    local cdRes, cd = pcall(Countdown.new, Countdown)
-    local sdRes, sd = pcall(Shutdown.new, Shutdown)
-    local rtRes, rt = pcall(RandomText.new, RandomText)
-    print(cdRes, cd)
-    print(sdRes, sd)
-    print(rtRes, rt)
-    if cdRes then
-        manager:add(cd)
-    end
-    if sdRes then
-        manager:add(sd)
-    end
-    if rtRes then
-        manager:add(rt)
+    local list = {
+        Countdown,
+        Shutdown,
+        RandomText
+    }
+    for ind, _ in ipairs(list) do
+        local res, func = pcall(_.new, _)
+        print(res, func)
+        if res then
+            manager:add(func)
+        end
     end
     manager:dump()
     print("Functional Manager created")

@@ -8,7 +8,7 @@ return function(root_dir)
         BaseFunctional = dofile(root_dir .. "Functionals/BaseFunctional.lua"),
         Countdown      = dofile(root_dir .. "Functionals/Countdown.lua"),
         Shutdown       = dofile(root_dir .. "Functionals/Shutdown.lua"),
-        RandomText     = dofile(root_dir .. "Functionals/Anekdots.lua"),
+        RandomText     = dofile(root_dir .. "Functionals/RandomText.lua"),
         FunctionalManager = dofile(root_dir .. "Functionals/Manager.lua"),
     }
 end

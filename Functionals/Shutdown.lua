@@ -35,8 +35,7 @@ function Shutdown:new()
 		"stop_stream",
 		"warning_text",
 		"final_text",
-		"source",
-		"text_source"
+		"sourceName",
     }
     obj:mappingNames(currentParams)
     obj:setDescription("Automatically stops streaming when timer ends and source/scene is active.\nDisplays remaining time in a text source and shows warning before ending.\n\nTimer starts when the selected source/scene becomes active.")
@@ -51,20 +50,13 @@ function Shutdown:createUi(props, currentTextSources, currentScenes)
     obs.obs_properties_add_text(props, self.mappedParams["warning_text"], "Warning Text", obs.OBS_TEXT_DEFAULT)
     obs.obs_properties_add_text(props, self.mappedParams["final_text"], "Final Text", obs.OBS_TEXT_DEFAULT)
 
-    local sourcesScenesMonitorList = obs.obs_properties_add_list(props, self.mappedParams["source"], "Source/Scene to monitor", 
+    local textSourcesDisplay = obs.obs_properties_add_list(props, self.mappedParams["sourceName"], "Text source for timer display", 
         obs.OBS_COMBO_TYPE_LIST,
         obs.OBS_COMBO_FORMAT_STRING)
     
-    local textSourcesDisplay = obs.obs_properties_add_list(props, self.mappedParams["text_source"], "Text source for timer display", 
-        obs.OBS_COMBO_TYPE_LIST,
-        obs.OBS_COMBO_FORMAT_STRING)
-    
-    for index, name in ipairs(currentTextSources) do
-        obs.obs_property_list_add_string(textSourcesDisplay, name, name)
-    end
-        
-    for index, name in ipairs(currentScenes) do
-        obs.obs_property_list_add_string(sourcesScenesMonitorList, name, name)
+    for _, textSource in ipairs(currentTextSources) do
+        --obs.obs_property_list_add_string(textSourcesDisplay, textSource.name, textSource.name)
+        obs.obs_property_list_add_string(textSourcesDisplay, textSource.name .. " in " ..textSource.sceneName , textSource.name)
     end
 
     return props
@@ -85,22 +77,8 @@ function Shutdown:updateText()
         return
     end
     self.properties.last_text = time_text
-    
-    -- Если текстовый источник не выбран — выходим
-    if not self.properties.text_source_name or self.properties.text_source_name == "" then
-        return
-    end
-        
-    -- Ищем ТЕКСТОВЫЙ источник и пишем прямо в него
-    local text_source = obs.obs_get_source_by_name(self.properties.text_source_name)
-    if text_source == nil then
-        return
-    end
-    local settings = obs.obs_data_create()
-    obs.obs_data_set_string(settings, "text", time_text)
-    obs.obs_source_update(text_source, settings)
-    obs.obs_data_release(settings)
-    obs.obs_source_release(text_source)
+    self:updateSourceText(time_text)
+
 end
 
 function Shutdown:functionCallback()
@@ -123,17 +101,14 @@ function Shutdown:functionCallback()
         return
     end
 
+    self:updateSourceText("Stream off")
     local isOn = obs.obs_frontend_streaming_active()
     if not isOn then
         print("Stream is already off")
         return
     end
-    -- Проверяем, что self._source существует, прежде чем спрашивать его статус
-
-    if self._source and obs.obs_source_active(self._source) then
-        print("Shutdown: Stopping stream")
-        obs.obs_frontend_streaming_stop()
-    end
+    print("Shutdown: Stopping stream")
+    obs.obs_frontend_streaming_stop()
 end
 
 function Shutdown:resetDefaultState(settings)
@@ -164,14 +139,12 @@ function Shutdown:applySettings(settings)
     self.properties.warningText = obs.obs_data_get_string(settings, self.mappedParams["warning_text"]) or "Stream ending in:"
     self.properties.finalTxt = obs.obs_data_get_string(settings, self.mappedParams["final_text"]) or "Stream ended"
     self.properties.stop_stream = obs.obs_data_get_bool(settings, self.mappedParams["stop_stream"])
-    
-    -- 3. Настраиваем ИСТОЧНИК для отслеживания активности (это использует механизм BaseFunctional)
-    local monitorSourceName = obs.obs_data_get_string(settings, self.mappedParams["source"])
-    self:setSourceName(monitorSourceName) 
+      
     
     -- 4. Сохраняем имя ТЕКСТОВОГО источника отдельно (без сигналов)
-    self.properties.text_source_name = obs.obs_data_get_string(settings, self.mappedParams["text_source"])
-    print("Shutdown: Text source set to: '" .. (self.properties.text_source_name or "NONE") .. "'")
+    local sourceName = obs.obs_data_get_string(settings, self.mappedParams["sourceName"])
+    self:setSourceName(sourceName) 
+    print("Shutdown: Text source set to: '" .. (sourceName or "NONE") .. "'")
     
     -- 5. Инициализируем время
     self.properties.totalSeconds = duration

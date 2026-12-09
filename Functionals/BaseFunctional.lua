@@ -2,11 +2,6 @@ local obs = obslua
 local path = script_path():gsub("//", "/")
 local Oop = dofile(path .. "Functionals/oop.lua")
 local class = Oop.class
-
-local function checkOBS()
-    if obs == nil then error("No available OBS API") end
-end
-
 local BaseFunctional = class()  -- без родителя
 
 function BaseFunctional:new(name, title)
@@ -44,13 +39,17 @@ function BaseFunctional:mappingNames(mappedParams)
     --print(obj._name .. "mapped parameters end")
 end
 
-function BaseFunctional:getSource() 
+function BaseFunctional:getParam(par)
+    return self.mappedParams[par]
+end
+
+function BaseFunctional:getSource()
     return self._source
 end
 function BaseFunctional:setDescription(text)
     self._description = text
 end
-function BaseFunctional:getDescription() 
+function BaseFunctional:getDescription()
     return self._description
 end
 function BaseFunctional:getName()      
@@ -82,18 +81,33 @@ function BaseFunctional:getMetaData()
     )
 end
 function BaseFunctional:setSourceName(name)
-    if self._sourceName ~= name then
-        self._sourceName = name
-        self:updateSource() -- Переподключаемся только при смене источника
-    end
-end
-function BaseFunctional:updateSourceText(text)
-    print(":" .. self._name.. ":Update text in source to: " .. text)
-    local source = self:getSource()
-    if source == nil then
+    if name == "" then
+        print(":" .. self._name.. ":nil source name for updating")
         return
     end
-    local settings = obs.obs_data_create()
+    if self._sourceName == name then
+        return
+    end
+    self._sourceName = name
+    self:updateSource() -- Переподключаемся только при смене источника
+end
+function BaseFunctional:updateSourceText(text)
+    if self.properties.text_source_name == "" then
+        print(":" .. self._name.. ":nil text for updating")
+        return
+    end
+    local source = self:getSource()
+    if source == nil then
+        print(":" .. self._name.. ":nil source for updating: " .. text)
+        return
+    end
+    print(":" .. self._name.. ":Update text in source to: " .. text)
+    
+    local settings = obs.obs_source_get_settings(source)
+    if settings == nil then
+        print(":" .. self._name.. ":nil source setting for updating: ")
+        return
+    end
     obs.obs_data_set_string(settings, "text", text)
     obs.obs_source_update(source, settings)
     obs.obs_data_release(settings)
@@ -118,7 +132,7 @@ function BaseFunctional:connectSource()
         self._source = nil
         return false
     end
-        -- ПРОВЕРЯЕМ ТЕКУЩУЮ ВИДИМОСТЬ ИСТОЧНИКА!
+    -- ПРОВЕРЯЕМ ТЕКУЩУЮ ВИДИМОСТЬ ИСТОЧНИКА!
     -- obs_source_showing возвращает true, если источник виден на текущей активной сцене
     self._visible = _obs.obs_source_active(self._source)
     if self._visible then

@@ -29,7 +29,7 @@ function Countdown:new()
     local currentParams = {
 		"durationMin",
 		"durationSec",
-		"source",
+		"sourceName",
 		"template_text",
 		"repeat_times",
 		"stop_text"
@@ -45,12 +45,13 @@ function Countdown:createUi(props, currentTextSources, currentScenes)
 
     local p = obs.obs_properties_add_list(
         props, 
-        self.mappedParams["source"], 
+        self.mappedParams["sourceName"], 
         "Text Source", 
         obs.OBS_COMBO_TYPE_LIST,
         obs.OBS_COMBO_FORMAT_STRING)
-    for index, name in ipairs(currentTextSources) do
-        obs.obs_property_list_add_string(p, name, name)
+    for index, textSource in ipairs(currentTextSources) do
+        --obs.obs_property_list_add_string(p, textSource.name, textSource.name)
+        obs.obs_property_list_add_string(p, textSource.name .. " in " ..textSource.sceneName , textSource.name)
     end
     obs.obs_properties_add_text(props, self.mappedParams["template_text"], "Template text", obs.OBS_TEXT_DEFAULT)
     obs.obs_properties_add_int(props, self.mappedParams["repeat_times"], "Repeat text", 1, 10, 1)
@@ -117,7 +118,7 @@ function Countdown:applySettings(settings)
     local total_seconds = obs.obs_data_get_int(settings, self.mappedParams["durationMin"]) * 60 
                         + obs.obs_data_get_int(settings, self.mappedParams["durationSec"])
 
-    self:setSourceName(obs.obs_data_get_string(settings, self.mappedParams["source"]))
+    self:setSourceName(obs.obs_data_get_string(settings, self.mappedParams["sourceName"]))
 
     self.properties.total_seconds = total_seconds
     self.properties.cur_seconds = self.properties.total_seconds

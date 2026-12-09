@@ -182,6 +182,44 @@ function FunctionalManager:updateSourceSignals()
 end
 
 function FunctionalManager:createTextSourceList()
+    local scenes = obs.obs_frontend_get_scenes()
+    local list = {}
+
+    if scenes ~= nil then
+        for _, scene_source in ipairs(scenes) do
+            local sceneName = obs.obs_source_get_name(scene_source)
+            local scene = obs.obs_scene_from_source(scene_source)
+            local items = obs.obs_scene_enum_items(scene)
+            if items ~= nil then
+                for _, item in ipairs(items) do
+                    local item_source = obs.obs_sceneitem_get_source(item)
+                    local id = obs.obs_source_get_id(item_source) 
+                    -- Проверяем, входит ли ID источника в вашу карту текстовых типов
+                    if self.TextSourceMap[id] == true then
+                        local o = {
+                            name = "",
+                            sceneName = "",
+                        }
+                        local name = obs.obs_source_get_name(item_source)
+                        -- Сохраняем имя сцены для данного источника
+                        o.name = name
+                        o.sceneName = sceneName
+                        --print(name .. " from " .. sceneName)
+                        table.insert(list, o)
+                    end
+                end
+                obs.sceneitem_list_release(items)
+            end
+        end
+        obs.source_list_release(scenes)
+    end 
+    self:print(#list .. " Count of text sources list")
+    return list
+end
+
+--[[
+
+function FunctionalManager:createTextSourceList()
     local enumSources = obs.obs_enum_sources()
     -- 1. СНАЧАЛА строгая проверка на nil, чтобы избежать краша на следующей строке
     if enumSources == nil then
@@ -194,8 +232,13 @@ function FunctionalManager:createTextSourceList()
         local id = obs.obs_source_get_id(s)   
         -- Проверяем, входит ли ID источника в вашу карту текстовых типов
         if self.TextSourceMap[id] == true then
-            local name = obs.obs_source_get_name(s) -- tostring() не нужен, это и так строка
-            table.insert(list, name)
+            local name = obs.obs_source_get_name(s)
+            local sceneName = ""
+            local context = obs.obs_scene_from_source(s)
+            sceneName = obs.obs_source_get_name(context)  
+            local o = {}
+            o[name] = sceneName
+            table.insert(list, o)
         end
     end
     -- Освобождаем память C-ресурса (тут всё сделано отлично!)
@@ -204,6 +247,7 @@ function FunctionalManager:createTextSourceList()
     self:print(#list .. " Count of text sources list")
     return list
 end
+]]
 
 function FunctionalManager:createTextSceneList()
     local list = {}
@@ -319,7 +363,7 @@ end
 
 -- вроде функция конечная
 function FunctionalManager:script_properties() 
-        self:print("script_properties")
+    self:print("script_properties")
     checkOBS()
 
     local props = obs.obs_properties_create()
@@ -347,24 +391,25 @@ function FunctionalManager:script_properties()
 
     -- СОЗДАЕМ ГРУППЫ ДЛЯ ВСЕХ ФУНКЦИОНАЛОВ СРАЗУ
     local enumSourcetable = self:createTextSourceList()
+    --print(#enumSourcetable .. " Text source total")
     local enumScenetable = self:createTextSceneList()
     
     for id, f in pairs(self._functionals) do
         self:print("Creating UI for " .. f:getName())
         local group_props = obs.obs_properties_create()
-        
+       
         local success, result_props = pcall(f.createUi, f, group_props, enumSourcetable, enumScenetable)
-        
-        if success then
+       
+        if not success then
+            self:print("Error creating UI for " .. f:getName() .. ": " .. tostring(result_props))
+        else
             obs.obs_properties_add_group(
-                props, 
-                "group_" .. f:getName(), 
-                f:getName() .. " Parameters", 
-                obs.OBS_GROUP_NORMAL, 
+                props,
+                "group_" .. f:getName(),
+                f:getName() .. " Parameters",
+                obs.OBS_GROUP_NORMAL,
                 result_props
             )
-        else
-            self:print("Error creating UI for " .. f:getName() .. ": " .. tostring(result_props))
         end
     end
     self:updateVisibleProperties(props)
@@ -385,15 +430,17 @@ end
 function FunctionalManager:script_defaults(settings)
     self:print("script_defaults")
     checkOBS()
-    if #self._functionals > 0 then 
-        local _, f =  next(self._functionals)
-        self._currentFunc = f
-        local name = self._currentFunc:getName()
-        obs.obs_data_set_string(settings, "currentFunctional", self._currentFunc:getName())
-        self._currentFunc:resetDefaultState(settings)
-    else
+    if #self._functionals <= 0 then 
         obs.obs_data_set_string(settings, "currentFunctional", "")
+        self:print("script_defaults finished")
+        return
     end
+    
+    local _, f =  next(self._functionals)
+    self._currentFunc = f
+    local name = self._currentFunc:getName()
+    obs.obs_data_set_string(settings, "currentFunctional", self._currentFunc:getName())
+    self._currentFunc:resetDefaultState(settings)
     self:print("script_defaults finished")
 end
 
@@ -402,7 +449,7 @@ function FunctionalManager:script_unload()
     self:print("script_unload")
     self:stopTimer()
     local fs = self:getFunctional()
-    if #fs == 0 then 
+    if #fs == 0 then
         return
     end
     -- Отключаем сигналы источников, чтобы избежать крашей
@@ -431,7 +478,7 @@ function FunctionalManager:script_load(settings)
     self:print("script_load finished")
 end
 
-function FunctionalManager:script_save(settings) 
+function FunctionalManager:script_save(settings)
     self:print("script_save")
     checkOBS()
     self:saveHotkeys(settings)
@@ -452,7 +499,7 @@ function FunctionalManager:reset(pressed)
         if f.resetTimer ~= nil then
             f:resetTimer()
         end
-    end  
+    end
 end
 
 

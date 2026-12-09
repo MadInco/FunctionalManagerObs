@@ -32,17 +32,17 @@ function RandomText:new()
     local obj = BaseFunctional.new(self, "RandomText", "Random text")
     obj.properties = {
         delimiter = ";",
-        defaultText = "Просто текст",
+        defaultText = "Ожидание начала...",
         totalText = {}, -- Изначально пустая, заполнится из applySettings
-        totalTextStr = "", -- Сырая строка из настроек OBS
+        totalTextStr = "Фраза 1; Фраза 2; Фраза 3", -- Сырая строка из настроек OBS
         
         timeBeforeChange = 5,
         currentTimer = 0,
         isDefaultPhase = true, -- Новый флаг: показываем ли мы сейчас стартовый текст
 
         charsPerSecond = 10.0,
-        minShowTime = 5.0,
-        maxShowTime = 25.0,
+        minShowTime = 3.0,
+        maxShowTime = 12.0,
     }
     
     local currentParams = {
@@ -69,7 +69,7 @@ end
 
 function RandomText:createUi(props, currentTextSources, currentScenes)
     local textSourcesDisplay = obs.obs_properties_add_list(
-        props, self.mappedParams["sourceName"], "Текстовый источник", 
+        props, self:getParam("sourceName"), "Текстовый источник", 
         obs.OBS_COMBO_TYPE_LIST, obs.OBS_COMBO_FORMAT_STRING
     )
 
@@ -78,13 +78,13 @@ function RandomText:createUi(props, currentTextSources, currentScenes)
         obs.obs_property_list_add_string(textSourcesDisplay, textSource.name .. " in " ..textSource.sceneName , textSource.name)
     end
         
-    obs.obs_properties_add_int(props, self.mappedParams["timeBeforeChange"], "Время показа стандартного текста (сек)", 0, 300, 1)
-    obs.obs_properties_add_text(props, self.mappedParams["delimiter"], "Разделитель (по умолчанию ';')", obs.OBS_TEXT_DEFAULT)
-    obs.obs_properties_add_text(props, self.mappedParams["defaultText"], "Стандартный текст", obs.OBS_TEXT_DEFAULT)
-    obs.obs_properties_add_float(props, self.mappedParams["charsPerSecond"], "Скорость чтения (символов/сек)", 1.0, 100.0, 0.5)
-    obs.obs_properties_add_float(props, self.mappedParams["minShowTime"], "Мин. время показа фразы (сек)", 0.5, 30.0, 0.5)
-    obs.obs_properties_add_float(props, self.mappedParams["maxShowTime"], "Макс. время показа фразы (сек)", 1.0, 120.0, 0.5)
-    obs.obs_properties_add_text(props, self.mappedParams["totalTextStr"], "Список фраз (через разделитель)", obs.OBS_TEXT_MULTILINE)
+    obs.obs_properties_add_int(props, self:getParam("timeBeforeChange"), "Время показа стандартного текста (сек)", 0, 300, 1)
+    obs.obs_properties_add_text(props, self:getParam("delimiter"), "Разделитель (по умолчанию ';')", obs.OBS_TEXT_DEFAULT)
+    obs.obs_properties_add_text(props, self:getParam("defaultText"), "Стандартный текст", obs.OBS_TEXT_DEFAULT)
+    obs.obs_properties_add_float(props, self:getParam("charsPerSecond"), "Скорость чтения (символов/сек)", 1.0, 100.0, 0.5)
+    obs.obs_properties_add_float(props, self:getParam("minShowTime"), "Мин. время показа фразы (сек)", 0.5, 30.0, 0.5)
+    obs.obs_properties_add_float(props, self:getParam("maxShowTime"), "Макс. время показа фразы (сек)", 1.0, 120.0, 0.5)
+    obs.obs_properties_add_text(props, self:getParam("totalTextStr"), "Список фраз (через разделитель)", obs.OBS_TEXT_MULTILINE)
 
     return props
 end
@@ -144,38 +144,42 @@ function RandomText:applySettings(settings)
     self._processing = false
     
     -- 1. Читаем простые значения
-    self.properties.timeBeforeChange = obs.obs_data_get_int(settings, self.mappedParams["timeBeforeChange"]) or 5
-    self.properties.delimiter = obs.obs_data_get_string(settings, self.mappedParams["delimiter"]) or ";"
-    self.properties.defaultText = obs.obs_data_get_string(settings, self.mappedParams["defaultText"]) or "Просто текст"
-    self.properties.charsPerSecond = obs.obs_data_get_double(settings, self.mappedParams["charsPerSecond"]) or 10.0
-    self.properties.minShowTime = obs.obs_data_get_double(settings, self.mappedParams["minShowTime"]) or 5.0
-    self.properties.maxShowTime = obs.obs_data_get_double(settings, self.mappedParams["maxShowTime"]) or 25.0
-    self.properties.totalTextStr = obs.obs_data_get_string(settings, self.mappedParams["totalTextStr"]) or ""
+    self.properties.timeBeforeChange = obs.obs_data_get_int(settings, self:getParam("timeBeforeChange")) or 5
+    self.properties.delimiter = obs.obs_data_get_string(settings, self:getParam("delimiter")) or ";"
+    self.properties.defaultText = obs.obs_data_get_string(settings, self:getParam("defaultText")) or "Ожидание начала..."
+    self.properties.charsPerSecond = obs.obs_data_get_double(settings, self:getParam("charsPerSecond")) or 10.0
+    self.properties.minShowTime = obs.obs_data_get_double(settings, self:getParam("minShowTime")) or 3.0
+    self.properties.maxShowTime = obs.obs_data_get_double(settings, self:getParam("maxShowTime")) or 12.0
+    self.properties.totalTextStr = obs.obs_data_get_string(settings, self:getParam("totalTextStr")) or "Фраза 1; Фраза 2; Фраза 3"
     
     -- 2. Парсим строку в таблицу
     self.properties.totalText = split_string(self.properties.totalTextStr, self.properties.delimiter)
     
     -- 3. Настраиваем источник (через базовый класс)
-    local sourceName = obs.obs_data_get_string(settings, self.mappedParams["sourceName"])
+    local sourceName = obs.obs_data_get_string(settings, self:getParam("sourceName"))
     self:setSourceName(sourceName)
     
     -- 4. Сбрасываем состояние в начальное
-    self.properties.isDefaultPhase = true
-    self.properties.currentTimer = self.properties.timeBeforeChange
-    self._processing = true
+    self:resetTimer(true)
     
     -- 5. Сразу обновляем текст в OBS
     self:updateText()
 end
 
+function RandomText:resetTimer(boolValue)
+    self.properties.isDefaultPhase = true
+    self.properties.currentTimer = self.properties.timeBeforeChange
+    self._processing = boolValue and true
+end
+
 function RandomText:resetDefaultState(settings)
-    obs.obs_data_set_default_int(settings, self.mappedParams["timeBeforeChange"], 5)
-    obs.obs_data_set_default_string(settings, self.mappedParams["delimiter"], ";")
-    obs.obs_data_set_default_string(settings, self.mappedParams["defaultText"], "Ожидание начала...")
-    obs.obs_data_set_default_double(settings, self.mappedParams["charsPerSecond"], 15.0)
-    obs.obs_data_set_default_double(settings, self.mappedParams["minShowTime"], 3.0)
-    obs.obs_data_set_default_double(settings, self.mappedParams["maxShowTime"], 15.0)
-    obs.obs_data_set_default_string(settings, self.mappedParams["totalTextStr"], "Фраза 1; Фраза 2; Фраза 3")
+    obs.obs_data_set_default_int(settings, self:getParam("timeBeforeChange"), 5)
+    obs.obs_data_set_default_string(settings, self:getParam("delimiter"), ";")
+    obs.obs_data_set_default_string(settings, self:getParam("defaultText"), "Ожидание начала...")
+    obs.obs_data_set_default_double(settings, self:getParam("charsPerSecond"), 10.0)
+    obs.obs_data_set_default_double(settings, self:getParam("minShowTime"), 3.0)
+    obs.obs_data_set_default_double(settings, self:getParam("maxShowTime"), 12.0)
+    obs.obs_data_set_default_string(settings, self:getParam("totalTextStr"), "Фраза 1; Фраза 2; Фраза 3")
     
     -- Применяем дефолтные настройки к объекту
     self:applySettings(settings)

@@ -54,7 +54,8 @@ end
 -- ========= МЕНЕДЖЕР ФУНКЦИОНАЛА============================
 
 local FunctionalManager = class()  -- исправлено имя
-
+--надо сделать колбэк для менеджера из функционала сюды для отключения таймера или его включения
+--если хб один таймер актуален, чтобы тики не забивать
 function FunctionalManager:new()
     local obj = setmetatable({}, self)
     obj._functionals = {}    -- id -> functional
@@ -497,7 +498,8 @@ function FunctionalManager:reset(pressed)
 
     for id, f in pairs(self._functionals) do
         if f.resetTimer ~= nil then
-            f:resetTimer()
+            f:resetTimer(pressed)
+            f:updateText()
         end
     end
 end

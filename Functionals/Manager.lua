@@ -1,19 +1,10 @@
--- =========Глобал переменные============================
 local obs = obslua
 local path = script_path():gsub("//", "/")
 local Oop = dofile(path .. "Functionals/oop.lua")
-local class = Oop.class
 local defDescriptionPart = "There is Functional Manager. One script more functions by time callback\nMade by MadInco\n"
-
--- =========УТИЛИТЫ============================
 
 local function checkOBS()
     if (obs == nil) then error("No available OBS API") end
-end
-
-local function init_random_seed()
-    local seed = os.time() + os.clock() * 1000
-    math.randomseed(seed)
 end
 
 local function createHotkey(settings, hotkeyId, name)
@@ -51,25 +42,20 @@ local function releaseHotkey(settings, hotkeyId, name)
     end
 end
 
--- ========= МЕНЕДЖЕР ФУНКЦИОНАЛА============================
+--МЕНЕДЖЕР ФУНКЦИОНАЛА
 
-local FunctionalManager = class()  -- исправлено имя
---надо сделать колбэк для менеджера из функционала сюды для отключения таймера или его включения
---если хб один таймер актуален, чтобы тики не забивать
+local FunctionalManager = Oop.class()
 function FunctionalManager:new()
     local obj = setmetatable({}, self)
     obj._functionals = {}    -- id -> functional
     obj._idsByName = {}      -- name -> id
-    obj._freeId = 1
-    obj._currentFunc = nil
     obj._activeCount = 0
-    obj._timer_id = nil
-    obj._timerCallback = nil
+    obj._freeId = 1
+    obj._timerId = nil
     obj._debugPrint = true
     obj._activated = true
     obj.callbackCounts = 0
-	obj.hotkey_ids = {}
-    
+	obj.hotkeyIds = {}
     obj.TextSourceMap = {
         ["text_gdiplus"] = true,
         ["text_ft2_source"] = true,
@@ -81,11 +67,10 @@ function FunctionalManager:new()
     obj._updateCallback = function(p, prop, settings)
         return obj:checkUpdateUi(p, prop, settings)
     end
+    obj._timerCallback = function()
+        obj:callback()
+    end
     return obj
-end
-
-function FunctionalManager:print(...)
-    if self._debugPrint then print(...) end
 end
 
 function FunctionalManager:getFunctional()
@@ -94,12 +79,13 @@ end
 
 function FunctionalManager:add(functional)
     if functional == nil then return end
-    
+
     local name = functional:getName()
 
     if name == nil or name == "" then
         return false
     end
+
     if self._idsByName[name] ~= nil then
         return false
     end
@@ -125,22 +111,18 @@ function FunctionalManager:count()
     return #self._functionals
 end
 
-function FunctionalManager:getCurrentId()
-    if self._currentFunc == nil then return -1 end
-    return self._currentFunc:getId()
-end
-
 function FunctionalManager:dump()
     print("--- Manager dump ---")
     for id, f in pairs(self._functionals) do
-        print(string.format("[%d] %s",id,f:getMetaData()))
+        print(string.format("[%d] %s",f:getId(),f:getMetaData()))
     end
     print("--- Manager dump end---")
 end
 
 function FunctionalManager:addFunctionalList(props)
+    error("deprecated addFunctionalList")
     obs.obs_properties_add_bool(props, "debugPrint", "Debug print")
-    
+
     local source_list = obs.obs_properties_add_list(
         props,
         "currentFunctional",
@@ -160,26 +142,46 @@ function FunctionalManager:addFunctionalList(props)
     obs.obs_property_set_modified_callback(source_list, self._updateCallback)
 end
 
+function FunctionalManager:toggleTimer(pressed)
+    if self._debugPrint then print("toggleTimer _activated is "..tostring(self._activated)) end
+    if self._activated then
+        self:stopTimer()
+        return
+    end
+    self:startTimer()
+end
+
+----чтото с перезапуском сприптов при сбросе сприпта или переключении сцен и расчета видимости
 function FunctionalManager:callback()
-    if not self._activated then self:print(":No active global") return end
+    if not self._activated then if self._debugPrint then print(":No active global") end return end
     self.callbackCounts = self.callbackCounts + 1
-    self:print(":Next callback " ..self.callbackCounts .. " UI func for " .. (self._currentFunc:getName() or "No") )
+    if self._debugPrint then print(":Next callback "..self.callbackCounts) end
+    local activedCount = 0
     for id, f in pairs(self._functionals) do
         if f.functionCallback ~= nil then
-            self:print(":Callback " .. f:getName() .. " process " .. tostring(f._processing) .. " visible " .. tostring(f._visible) )
+            local n = f:getName()
+            local p = f._processing
+            local v = f._visible
+
+            activedCount = activedCount + ((p and 1 or 0) * (v and 1 or 0))
+            if self._debugPrint then print(":Callback "..n.." process "..tostring(p).." visible "..tostring(v)) end
             f:functionCallback()
         end
-    end  
+    end
+    if activedCount == 0 then
+        if self._debugPrint then print(":No active functionals, stopping timer") end
+        self:stopTimer()
+    end
 end
 
 function FunctionalManager:updateSourceSignals()
-    self:print(":Update source data")
+    if self._debugPrint then print(":Update source data") end
     for id, f in pairs(self._functionals) do
         if f.updateSource ~= nil then
-            self:print(":Update source data for ".. f:getName())
+            if self._debugPrint then print(":Update source data for ".. f:getName()) end
             f:updateSource()
         end
-    end  
+    end
 end
 
 function FunctionalManager:createTextSourceList()
@@ -214,41 +216,9 @@ function FunctionalManager:createTextSourceList()
         end
         obs.source_list_release(scenes)
     end 
-    self:print(#list .. " Count of text sources list")
+    --if self._debugPrint then print(#list .. " Count of text sources list") end
     return list
 end
-
---[[
-
-function FunctionalManager:createTextSourceList()
-    local enumSources = obs.obs_enum_sources()
-    -- 1. СНАЧАЛА строгая проверка на nil, чтобы избежать краша на следующей строке
-    if enumSources == nil then
-        self:print("0 Count of sources list (enumSources is nil)")
-        return {}
-    end
-    self:print(#enumSources .. " Count of sources list")
-    local list = {}
-    for _, s in ipairs(enumSources) do
-        local id = obs.obs_source_get_id(s)   
-        -- Проверяем, входит ли ID источника в вашу карту текстовых типов
-        if self.TextSourceMap[id] == true then
-            local name = obs.obs_source_get_name(s)
-            local sceneName = ""
-            local context = obs.obs_scene_from_source(s)
-            sceneName = obs.obs_source_get_name(context)  
-            local o = {}
-            o[name] = sceneName
-            table.insert(list, o)
-        end
-    end
-    -- Освобождаем память C-ресурса (тут всё сделано отлично!)
-    obs.source_list_release(enumSources)
-    
-    self:print(#list .. " Count of text sources list")
-    return list
-end
-]]
 
 function FunctionalManager:createTextSceneList()
     local list = {}
@@ -260,7 +230,7 @@ function FunctionalManager:createTextSceneList()
         end
         obs.source_list_release(scenes)
     end
-    self:print(#list .. " Count of scene list")
+    --if self._debugPrint then print(#list .. " Count of scene list") end
     return list
 end
 
@@ -269,140 +239,98 @@ function FunctionalManager:updateVisibleProperties(props)
         local group_name = "group_" .. f:getName()
         local prop = obs.obs_properties_get(props, group_name)
         if prop then
-            local visible = (self._currentFunc and self._currentFunc:getName() == f:getName())
+            --local visible = (self._currentFunc and self._currentFunc:getName() == f:getName())
+            local visible = true
             obs.obs_property_set_visible(prop, visible)
-            self:print("Group " .. group_name .. " visible: " .. tostring(visible))
+            if self._debugPrint then print("Group " .. group_name .. " visible: " .. tostring(visible)) end
         end
     end
 end
 
 function FunctionalManager:checkUpdateUi(props, prop, settings)
-    self:print(":checkUpdateUi triggered")
+    if self._debugPrint then print(":checkUpdateUi triggered") end
     checkOBS()
 
-    local currentName = obs.obs_data_get_string(settings, "currentFunctional") or ""
-    local func = self:get(currentName)
-
-    if func == nil and #self._functionals > 0 then
-        local _, f = next(self._functionals)
-        func = f
-    end   
-
-    if self._currentFunc == func then
-        self:print(":checkUpdateUi no change. Return for ".. self._currentFunc:getName())
-        return false 
-    end
-    self._currentFunc = func
-    self:print(":checkUpdateUi CHANGED to " .. (self._currentFunc and self._currentFunc:getName() or "None"))
-    
-    -- СКРЫВАЕМ/ПОКАЗЫВАЕМ ГРУППЫ БЕЗ ПЕРЕСОЗДАНИЯ UI
     self:updateVisibleProperties(props)
-    
     self:startTimer()
     return true -- Все равно возвращаем true на всякий случай
 end
 
 function FunctionalManager:startTimer()
-    if self._timerCallback ~= nil then
+    if self._timerCallback == nil or self._timerId ~= nil then
         return
     end
-    self:print("Start timer")
-    self._timerCallback = function() 
-        self:callback()
-    end
+    if self._debugPrint then print("Start timer") end
     self._activated = true
-    self._timer_id = obs.timer_add(self._timerCallback, 1000)
+    self._timerId = obs.timer_add(self._timerCallback, 1000)
 end
 
 function FunctionalManager:stopTimer()
     self._activated = false
     if self._timerCallback ~= nil then
-        self:print("Stop timer")
+        if self._debugPrint then print("Stop timer") end
         obs.timer_remove(self._timerCallback)
-        self._timerCallback = nil
+        self._timerId = nil
     end
 end
 
 function FunctionalManager:saveHotkeys(settings)
-    releaseHotkey(settings, self.hotkey_ids.reset, "reset_hotkey")
-    releaseHotkey(settings, self.hotkey_ids.stop, "stop_hotkey")
+    releaseHotkey(settings, self.hotkeyIds.reset, "reset_hotkey")
+    releaseHotkey(settings, self.hotkeyIds.stop, "stop_hotkey")
 end
 
 function FunctionalManager:createHotkeys(settings)
-    self.hotkey_ids.reset = obs.obs_hotkey_register_frontend(
+    self.hotkeyIds.reset = obs.obs_hotkey_register_frontend(
         "reset_timer_thingy",
         "Reset Timer",
-        function(pressed) 
-            self:reset(pressed) 
-        end
+        function(pressed) self:reset(pressed) end
     )
-    createHotkey(settings, self.hotkey_ids.reset, "reset_hotkey")
+    createHotkey(settings, self.hotkeyIds.reset, "reset_hotkey")
 
-    self.hotkey_ids.stop = obs.obs_hotkey_register_frontend(
+    self.hotkeyIds.stop = obs.obs_hotkey_register_frontend(
         "stop_timer_thingy",
         "Stop Timer",
-        function(pressed) 
-            if self._activated then
-                self:stopTimer()
-            else
-                self:startTimer()
-            end
-        end
+        function(pressed) self:toggleTimer(pressed) end
     )
-    createHotkey(settings, self.hotkey_ids.stop, "stop_hotkey")
+    createHotkey(settings, self.hotkeyIds.stop, "stop_hotkey")
 end
 
 function FunctionalManager:script_description()
-    self:print("script_description")
+    if self._debugPrint then print("script_description") end
     local f = self._currentFunc
     if f == nil then 
         return defDescriptionPart .. "No active functional"
     end
-    self:print("script_description finished")
+    if self._debugPrint then print("script_description finished") end
     return defDescriptionPart .. f:getDescription()
 end
 
--- вроде функция конечная
-function FunctionalManager:script_properties() 
-    self:print("script_properties")
+function FunctionalManager:script_properties()
+    if self._debugPrint then print("script_properties") end
     checkOBS()
 
     local props = obs.obs_properties_create()
 
-    self:addFunctionalList(props)
-
+    --self:addFunctionalList(props)
+    obs.obs_properties_add_bool(props, "debugPrint", "Debug print")   
     obs.obs_properties_add_button(props, "reset_button", "Reset Timer", function(pressed) self:reset(pressed) end)
     obs.obs_properties_add_button(
-        props, 
+        props,
         "active_button",
         "Stop Timer",
-        function(pressed)           
-            if self._activated then
-                self:stopTimer()
-            else
-                self:startTimer()
-            end
-        end
+        function(pressed) self:toggleTimer(pressed) end
     )
 
-    if self._currentFunc == nil then
-        local _, f = next(self._functionals)
-        self._currentFunc = f
-    end
-
-    -- СОЗДАЕМ ГРУППЫ ДЛЯ ВСЕХ ФУНКЦИОНАЛОВ СРАЗУ
     local enumSourcetable = self:createTextSourceList()
-    --print(#enumSourcetable .. " Text source total")
     local enumScenetable = self:createTextSceneList()
-    
+
     for id, f in pairs(self._functionals) do
-        self:print("Creating UI for " .. f:getName())
+        if self._debugPrint then print("Creating UI for " .. f:getName()) end
         local group_props = obs.obs_properties_create()
-       
         local success, result_props = pcall(f.createUi, f, group_props, enumSourcetable, enumScenetable)
-       
+
         if not success then
-            self:print("Error creating UI for " .. f:getName() .. ": " .. tostring(result_props))
+            if self._debugPrint then print("Error creating UI for " .. f:getName() .. ": " .. tostring(result_props)) end
         else
             obs.obs_properties_add_group(
                 props,
@@ -415,81 +343,72 @@ function FunctionalManager:script_properties()
     end
     self:updateVisibleProperties(props)
 
-    self:print("script_properties finished")
+    if self._debugPrint then print("script_properties finished") end
     return props
 end
 
 function FunctionalManager:script_update(settings)
-    self:print("script_update")
+    if self._debugPrint then print("script_update") end
     self._debugPrint = obs.obs_data_get_bool(settings, "debugPrint")
     for id, f in pairs(self._functionals) do
         f:applySettings(settings)
     end
-    self:print("script_update finished")
+    if self._debugPrint then print("script_update finished") end
 end
 
 function FunctionalManager:script_defaults(settings)
-    self:print("script_defaults")
+    if self._debugPrint then print("script_defaults") end
     checkOBS()
     if #self._functionals <= 0 then 
         obs.obs_data_set_string(settings, "currentFunctional", "")
-        self:print("script_defaults finished")
+        if self._debugPrint then print("script_defaults finished") end
         return
     end
-    
-    local _, f =  next(self._functionals)
-    self._currentFunc = f
-    local name = self._currentFunc:getName()
-    obs.obs_data_set_string(settings, "currentFunctional", self._currentFunc:getName())
-    self._currentFunc:resetDefaultState(settings)
-    self:print("script_defaults finished")
+    for id, f in pairs(self._functionals) do
+        f:resetDefaultState(settings)
+    end
+    if self._debugPrint then print("script_defaults finished") end
 end
 
--- вроде функция конечная
 function FunctionalManager:script_unload()
-    self:print("script_unload")
+    if self._debugPrint then print("script_unload") end
     self:stopTimer()
     local fs = self:getFunctional()
     if #fs == 0 then
         return
     end
-    -- Отключаем сигналы источников, чтобы избежать крашей
     for _, f in pairs(fs) do
         f:disconnectSource()
     end
-    self:print("script_unload finished")
+    if self._debugPrint then print("script_unload finished") end
 end
--- вроде функция конечная
+
 function FunctionalManager:script_load(settings) 
-    self:print("script_load")
+    if self._debugPrint then print("script_load") end
     checkOBS()
-    init_random_seed()
-    self:createHotkeys(settings)
+    
+    local seed = os.time() + os.clock() * 1000
+    math.randomseed(seed)
+    
+    ----необязательно. на позже можно оставить--self:createHotkeys(settings)
     for _, f in pairs(self._functionals) do
         f:loadConfig(settings)
     end
-
-    if #self._functionals > 0 then 
-        local _, f =  next(self._functionals)
-        self._currentFunc = f
-        self:print("Set func name ".. self._currentFunc:getName())
-    end
     self:updateSourceSignals()
     self:startTimer()
-    self:print("script_load finished")
+    if self._debugPrint then print("script_load finished") end
 end
 
 function FunctionalManager:script_save(settings)
-    self:print("script_save")
+    if self._debugPrint then print("script_save") end
     checkOBS()
-    self:saveHotkeys(settings)
+    ----необязательно. на позже можно оставить--self:saveHotkeys(settings)
     for _, f in pairs(self._functionals) do
         f:saveConfig(settings)
     end
-    self:print("script_save finished")
+    if self._debugPrint then print("script_save finished") end
 end
 
--- вроде функция конечная
 function FunctionalManager:reset(pressed)
     if not pressed then
         return
@@ -503,6 +422,5 @@ function FunctionalManager:reset(pressed)
         end
     end
 end
-
 
 return FunctionalManager

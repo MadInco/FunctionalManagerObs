@@ -1,16 +1,15 @@
 local obs = obslua
 local path = script_path():gsub("//", "/")
 local Oop = dofile(path .. "Functionals/oop.lua")
-local class = Oop.class
 local BaseFunctional = dofile(path .. "Functionals/BaseFunctional.lua")
-local Shutdown = class(BaseFunctional)
+local Shutdown = Oop.class(BaseFunctional)
 
 -- Форматирование времени в ЧЧ:ММ:СС
 local function format_time(seconds)
     local hours = math.floor(seconds / 3600)
     local minutes = math.floor((seconds % 3600) / 60)
     local secs = seconds % 60
-    
+
     if hours > 0 then
         return string.format("%02d:%02d:%02d", hours, minutes, secs)
     end
@@ -53,7 +52,7 @@ function Shutdown:createUi(props, currentTextSources, currentScenes)
     local textSourcesDisplay = obs.obs_properties_add_list(props, self:getParam("sourceName"), "Text source for timer display", 
         obs.OBS_COMBO_TYPE_LIST,
         obs.OBS_COMBO_FORMAT_STRING)
-    
+
     for _, textSource in ipairs(currentTextSources) do
         --obs.obs_property_list_add_string(textSourcesDisplay, textSource.name, textSource.name)
         obs.obs_property_list_add_string(textSourcesDisplay, textSource.name .. " in " ..textSource.sceneName , textSource.name)
@@ -63,16 +62,14 @@ function Shutdown:createUi(props, currentTextSources, currentScenes)
 end
 
 function Shutdown:updateText()
-    -- Формируем текст
     local time_text
     if self.properties.cur_seconds > self.properties.shutdownTime then
         local t = self.properties.cur_seconds - self.properties.shutdownTime
         time_text = self.properties.warningText .. " " .. format_time(t)
-    else 
+    else
         time_text = self.properties.finalTxt
     end
-    
-    -- Не обновляем, если текст не изменился
+
     if time_text == self.properties.last_text then
         return
     end
@@ -83,20 +80,17 @@ end
 
 function Shutdown:functionCallback()
     if self._visible == false or self._processing == false then return end
-    
+
     self.properties.cur_seconds = self.properties.cur_seconds - 1
     self:updateText()
-    
-    -- Проверяем окончание таймера
+
     if self.properties.cur_seconds > 0 then
         return
     end
-    
-    -- Таймер истек
+
     self.properties.cur_seconds = 0
     self._processing = false
 
-    -- Останавливаем стрим, если нужно и если источник активен
     if not self.properties.stop_stream then
         return
     end
@@ -113,52 +107,44 @@ end
 
 function Shutdown:resetTimer(boolValue)
     self.properties.cur_seconds = self.properties.totalSeconds
-    self._processing = boolValue and self.properties.cur_seconds > 0
+    self._processing = self.properties.cur_seconds > 0
     self.properties.last_text = ""
 end
 
 function Shutdown:resetDefaultState(settings)
-    
+
 	local isOn = obs.obs_frontend_streaming_active()
 	if not isOn then
 		print("Stream is already off")
 	end
-    -- Устанавливаем дефолтные значения в UI OBS
+
     obs.obs_data_set_default_int(settings, self:getParam("duration"), 300) -- 5 минут
     obs.obs_data_set_default_int(settings, self:getParam("shutdown"), 60)  -- 1 минута
     obs.obs_data_set_default_bool(settings, self:getParam("stop_stream"), true)
     obs.obs_data_set_default_string(settings, self:getParam("warning_text"), "Stream ending in:")
     obs.obs_data_set_default_string(settings, self:getParam("final_text"), "Stream ended")
-    
-    -- Применяем их к объекту
+
     self:applySettings(settings)
 end
 
 function Shutdown:applySettings(settings)
     print("Shutdown: Applying settings...")
-    
-    -- 1. Получаем значения из настроек OBS
-    local duration = obs.obs_data_get_int(settings, self:getParam("duration")) or 30
-    local shutdown = obs.obs_data_get_int(settings, self:getParam("shutdown")) or 10
-    
-    -- 2. Сохраняем текстовые параметры
-    self.properties.warningText = obs.obs_data_get_string(settings, self:getParam("warning_text")) or "Stream ending in:"
-    self.properties.finalTxt = obs.obs_data_get_string(settings, self:getParam("final_text")) or "Stream ended"
+
+    local duration = obs.obs_data_get_int(settings, self:getParam("duration"))
+    local shutdown = obs.obs_data_get_int(settings, self:getParam("shutdown"))
+
+    self.properties.warningText = obs.obs_data_get_string(settings, self:getParam("warning_text"))
+    self.properties.finalTxt = obs.obs_data_get_string(settings, self:getParam("final_text"))
     self.properties.stop_stream = obs.obs_data_get_bool(settings, self:getParam("stop_stream"))
-      
-    
-    -- 4. Сохраняем имя ТЕКСТОВОГО источника отдельно (без сигналов)
+
     local sourceName = obs.obs_data_get_string(settings, self:getParam("sourceName"))
     self:setSourceName(sourceName)
-    
-    -- 5. Инициализируем время
-    -- 7. ВАЖНО: Включаем обработку таймера!
+
     self.properties.totalSeconds = duration
     self.properties.shutdownTime = shutdown
-    
-    self:resetTimer(self._processing) 
-    
-    -- 8. Обновляем текст сразу
+
+    self:resetTimer(self._processing)
+
     self:updateText()
     print("Shutdown: Settings applied, processing started.")
 end

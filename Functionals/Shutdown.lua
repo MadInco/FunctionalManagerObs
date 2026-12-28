@@ -1,7 +1,6 @@
 local obs = obslua
-local path = script_path():gsub("//", "/")
-local Oop = dofile(path .. "Functionals/oop.lua")
-local BaseFunctional = dofile(path .. "Functionals/BaseFunctional.lua")
+local Oop = require("Functionals.oop")
+local BaseFunctional = require("Functionals.BaseFunctional")
 local Shutdown = Oop.class(BaseFunctional)
 
 -- Форматирование времени в ЧЧ:ММ:СС
@@ -41,7 +40,6 @@ function Shutdown:new()
     return obj
 end
 
-
 function Shutdown:createUi(props, currentTextSources, currentScenes)
     obs.obs_properties_add_int(props, self:getParam("duration"), "Duration (seconds)", 1, 1800, 1)
     obs.obs_properties_add_int(props, self:getParam("shutdown"), "Shutdown (seconds)", 1, 360, 1)
@@ -54,7 +52,6 @@ function Shutdown:createUi(props, currentTextSources, currentScenes)
         obs.OBS_COMBO_FORMAT_STRING)
 
     for _, textSource in ipairs(currentTextSources) do
-        --obs.obs_property_list_add_string(textSourcesDisplay, textSource.name, textSource.name)
         obs.obs_property_list_add_string(textSourcesDisplay, textSource.name .. " in " ..textSource.sceneName , textSource.name)
     end
 
@@ -96,8 +93,7 @@ function Shutdown:functionCallback()
     end
 
     self:updateSourceText("Stream off")
-    local isOn = obs.obs_frontend_streaming_active()
-    if not isOn then
+    if not obs.obs_frontend_streaming_active() then
         print("Stream is already off")
         return
     end
@@ -124,10 +120,10 @@ function Shutdown:resetDefaultState(settings)
     obs.obs_data_set_default_string(settings, self:getParam("warning_text"), "Stream ending in:")
     obs.obs_data_set_default_string(settings, self:getParam("final_text"), "Stream ended")
 
-    self:applySettings(settings)
+    self:loadConfig(settings)
 end
 
-function Shutdown:applySettings(settings)
+function Shutdown:loadConfig(settings)
     print("Shutdown: Applying settings...")
 
     local duration = obs.obs_data_get_int(settings, self:getParam("duration"))
@@ -148,8 +144,5 @@ function Shutdown:applySettings(settings)
     self:updateText()
     print("Shutdown: Settings applied, processing started.")
 end
-
-Shutdown.loadConfig = Shutdown.applySettings
-
 
 return Shutdown

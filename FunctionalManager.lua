@@ -1,17 +1,10 @@
--- =========Глобал переменные============================
--- 1. Получаем чистый абсолютный путь к папке со скриптами
-local root_dir = script_path():gsub("//", "/")
--- 2. Загружаем init.lua напрямую по пути и сразу передаем ему root_dir
-local Functional = dofile(root_dir .. "Functionals/init.lua")(root_dir)
-local FunctionalManager = Functional.FunctionalManager
-local Countdown = Functional.Countdown
-local Shutdown = Functional.Shutdown
-local RandomText = Functional.RandomText
-
--- ========= Запуск МЕНЕДЖЕРА============================
+local Manager = require("Functionals.Manager")
+local Countdown      = require("Functionals.Countdown")
+local Shutdown       = require("Functionals.Shutdown")
+local RandomText     = require("Functionals.RandomText")
 
 local function startManager()
-    local manager = FunctionalManager:new()
+    local manager = Manager:new()
     local list = {
         Countdown,
         Shutdown,
@@ -19,9 +12,10 @@ local function startManager()
     }
     for ind, _ in ipairs(list) do
         local res, func = pcall(_.new, _)
-        print(res, func)
         if res then
             manager:add(func)
+        else
+            print("No added func "..tostring(_))
         end
     end
     manager:dump()

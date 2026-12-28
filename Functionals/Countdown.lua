@@ -1,7 +1,6 @@
 local obs = obslua
-local path = script_path():gsub("//", "/")
-local Oop = dofile(path .. "Functionals/oop.lua")
-local BaseFunctional = dofile(path .. "Functionals/BaseFunctional.lua")
+local Oop = require("Functionals.oop")   -- ← точка вместо слэша!
+local BaseFunctional = require("Functionals.BaseFunctional")
 local Countdown = Oop.class(BaseFunctional)
 
 local function safe_format(default, template, ...)
@@ -106,12 +105,16 @@ function Countdown:resetDefaultState(settings)
     obs.obs_data_set_default_int(settings, self:getParam("repeat_times"), 2)
     obs.obs_data_set_default_string(settings, self:getParam("stop_text"), "Starting soon")
     obs.obs_data_set_default_string(settings, self:getParam("template_text"), "%02d:%02d:%02d remaining")
-    self:applySettings(settings)
+    self:loadConfig(settings)
 end
 
-function Countdown:applySettings(settings)
+function Countdown:saveConfig(settings)
+
+end
+
+function Countdown:loadConfig(settings)
     self._processing = false
-    local total_seconds = obs.obs_data_get_int(settings, self:getParam("durationMin")) * 60 
+    local total_seconds = obs.obs_data_get_int(settings, self:getParam("durationMin")) * 60
                         + obs.obs_data_get_int(settings, self:getParam("durationSec"))
 
     local sourceName = obs.obs_data_get_string(settings, self:getParam("sourceName"))
@@ -125,7 +128,5 @@ function Countdown:applySettings(settings)
     self.properties.template_text = obs.obs_data_get_string(settings, self:getParam("template_text")) .. " "
     self._processing = total_seconds >= 0
 end
-
-Countdown.loadConfig = Countdown.applySettings
 
 return Countdown

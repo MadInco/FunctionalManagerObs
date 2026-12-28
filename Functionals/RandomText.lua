@@ -1,15 +1,12 @@
 local obs = obslua
-local path = script_path():gsub("\\", "/"):gsub("//", "/") -- Универсальный путь
-local Oop = dofile(path .. "Functionals/oop.lua")
-local BaseFunctional = dofile(path .. "Functionals/BaseFunctional.lua")
+local Oop = require("Functionals.oop")
+local BaseFunctional = require("Functionals.BaseFunctional")
 local RandomText = Oop.class(BaseFunctional)
 
 -- Безопасное разбиение строки на таблицу по разделителю
 local function split_string(inputstr, sep)
     if not inputstr or inputstr == "" then return {} end
     if not sep or sep == "" then sep = ";" end
-    
-    -- Экранируем спецсимволы (точка, скобки и т.д.)
     local escaped_sep = sep:gsub("[%(%)%.%%%+%-%*%?%[%]%^%$]", "%%%1")
     
     local t = {}
@@ -124,7 +121,7 @@ function RandomText:functionCallback()
     self:updateText()
 end
 
-function RandomText:applySettings(settings)
+function RandomText:loadConfig(settings)
     self._processing = false
     self.properties.timeBeforeChange = obs.obs_data_get_int(settings, self:getParam("timeBeforeChange"))
     self.properties.delimiter = obs.obs_data_get_string(settings, self:getParam("delimiter"))
@@ -156,9 +153,7 @@ function RandomText:resetDefaultState(settings)
     obs.obs_data_set_default_double(settings, self:getParam("minShowTime"), 3.0)
     obs.obs_data_set_default_double(settings, self:getParam("maxShowTime"), 12.0)
     obs.obs_data_set_default_string(settings, self:getParam("totalTextStr"), "Фраза 1; Фраза 2; Фраза 3")
-    self:applySettings(settings)
+    self:loadConfig(settings)
 end
-
-RandomText.loadConfig = RandomText.applySettings
 
 return RandomText

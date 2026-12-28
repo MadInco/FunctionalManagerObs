@@ -1,6 +1,5 @@
 local obs = obslua
-local path = script_path():gsub("//", "/")
-local Oop = dofile(path .. "Functionals/oop.lua")
+local Oop = require("Functionals.oop")
 local BaseFunctional = Oop.class()
 
 function BaseFunctional:new(name, title)
@@ -12,13 +11,10 @@ function BaseFunctional:new(name, title)
     obj._description = "No description"
     obj._processing = false
     obj._visible = false
-    obj._obs = obs or nil
     obj._source = nil
     obj._sourceName = ""
     obj.properties = {}
     obj.mappedParams = {}
-
-    -- СОХРАНЯЕМ ссылки на функции, чтобы потом их отключить!
     obj._onShow = function()
         obj:activate(true)
     end
@@ -30,16 +26,13 @@ function BaseFunctional:new(name, title)
 end
 
 function BaseFunctional:mappingNames(mappedParams)
-    --print(obj._name .. "mapped parameters")
     local temp = ""
     if self._name ~= "" then
         temp = self._name .. "_"
     end
     for _, par in pairs(mappedParams) do
         self.mappedParams[par] =  temp .. par
-        --print(obj.mappedParams[par])
     end
-    --print(obj._name .. "mapped parameters end")
 end
 
 function BaseFunctional:getParam(par)
@@ -58,17 +51,16 @@ end
 function BaseFunctional:getName()      
     return self._name
 end
-function BaseFunctional:getTitle()        
+function BaseFunctional:getTitle()
     return self._title
 end
-function BaseFunctional:setId(id)         
+function BaseFunctional:setId(id)
     self._id = id
 end
-function BaseFunctional:getId()        
+function BaseFunctional:getId()
     return self._id
 end
 function BaseFunctional:activate(boolValue)
-    --print(":" .. self._name.. ":status active ".. tostring(boolValue))
     self._visible = boolValue
     --self:visibleChanged(boolValue)
     self:resetTimer(boolValue)
@@ -92,37 +84,34 @@ end
 
 function BaseFunctional:setSourceName(name)
     if name == "" then
-        print(":" .. self._name.. ":nil source name for updating")
+        print(":"..self._name.."nil source name for updating")
         return
     end
     if self._sourceName == name then
         return
     end
     self._sourceName = name
-    self:updateSource() -- Переподключаемся только при смене источника
+    self:updateSource()
 end
 
 function BaseFunctional:updateSourceText(text)
-    if self.properties.text_source_name == "" then
-        print(":" .. self._name.. ":nil text for updating")
+    if text == "" then
+        print(":"..self._name.."nil text for updating")
         return
     end
     local source = self:getSource()
     if source == nil then
-        print(":" .. self._name.. ":nil source for updating: " .. text)
+        print(":"..self._name.."nil source for updating: " .. text)
         return
     end
-    --print(":" .. self._name.. ":Update text in source to: " .. text)
-
     local settings = obs.obs_source_get_settings(source)
     if settings == nil then
-        print(":" .. self._name.. ":nil source setting for updating: ")
+        print(":"..self._name.."nil source setting for updating: ")
         return
     end
     obs.obs_data_set_string(settings, "text", text)
     obs.obs_source_update(source, settings)
     obs.obs_data_release(settings)
-    ---obs.obs_source_release(source)
 end
 
 function BaseFunctional:connectSource()
@@ -148,9 +137,7 @@ function BaseFunctional:connectSource()
     if self._visible then
         self:activate(true)
     end
-
     --print(":" .. self._name .. ": Source is already ".. (self._visible and "visible" or "invisible"))
-
 	if self._onShow then
         obs.signal_handler_connect(sh, "activate", self._onShow)
     end
@@ -185,42 +172,36 @@ function BaseFunctional:disconnectSource()
 end
 
 function BaseFunctional:updateSource()
-    -- Если старый источник был — отключаемся
     if self._source ~= nil then
         self:disconnectSource()
     end
-
-    -- Подключаемся к новому источнику
     self:connectSource()
 end
 
-function BaseFunctional:functionCallback() 
-	print("call method class for object " .. self._name .. " without implementation functionCallback()")
+function BaseFunctional:functionCallback()
+	print("call method class for object "..self._name.." without implementation functionCallback()")
 end
 
-function BaseFunctional:saveConfig() 
-	print("call method class for object " .. self._name .. " without implementation saveConfig()")
+function BaseFunctional:saveConfig(settings) 
+	print("call method class for object "..self._name.." without implementation saveConfig(settings)")
+end
+
+function BaseFunctional:loadConfig(settings)
+	print("call method class for object "..self._name.." without implementation loadConfig(settings)")
 end
 
 function BaseFunctional:resetDefaultState(settings) 
-	print("call method class for object " .. self._name .. " without implementation resetDefaultState(settings)")
-end
-
-function BaseFunctional:loadConfig() 
-	print("call method class for object " .. self._name .. " without implementation loadConfig() ")
+	print("call method class for object " ..self._name.." without implementation resetDefaultState(settings)")
 end
 
 function BaseFunctional:createUi(props, currentTextSources, currentScenes) 
-	print("call method class for object " .. self._name .. " without implementation createUi(props, currentTextSources, currentScenes)")
+	print("call method class for object "..self._name.." without implementation createUi(props, currentTextSources, currentScenes)")
     return props
 end
 
-function BaseFunctional:applySettings(settings)
-	print("call method class for object " .. self._name .. " without implementation applySettings(settings)")
-end
 
 function BaseFunctional:resetTimer(boolValue)
-    print("call method class for object " .. self._name .. " without implementation resetTimer()")
+    print("call method class for object "..self._name.." without implementation resetTimer()")
 end
 
 return BaseFunctional
